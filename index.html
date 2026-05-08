@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NoteVault — API JWT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ══════════════════ AUTH SCREEN ══════════════════ -->
+<div id="auth-screen">
+  <div class="auth-box">
+    <div class="auth-logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      </div>
+      <span>NoteVault</span>
+      <span class="badge">JWT</span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="tab-login" onclick="switchTab('login')">Entrar</button>
+      <button class="tab-btn" id="tab-register" onclick="switchTab('register')">Criar conta</button>
+    </div>
+
+    <!-- Login -->
+    <div class="auth-form" id="form-login">
+      <div class="field">
+        <label>E-mail</label>
+        <input type="email" id="login-email" placeholder="seu@email.com" />
+      </div>
+      <div class="field">
+        <label>Senha</label>
+        <input type="password" id="login-password" placeholder="••••••" />
+      </div>
+      <button class="btn btn-primary btn-full" onclick="login()">Entrar</button>
+    </div>
+
+    <!-- Register -->
+    <div class="auth-form hidden" id="form-register">
+      <div class="field">
+        <label>Nome</label>
+        <input type="text" id="reg-name" placeholder="Seu nome" />
+      </div>
+      <div class="field">
+        <label>E-mail</label>
+        <input type="email" id="reg-email" placeholder="seu@email.com" />
+      </div>
+      <div class="field">
+        <label>Senha</label>
+        <input type="password" id="reg-password" placeholder="mínimo 6 caracteres" />
+      </div>
+      <button class="btn btn-primary btn-full" onclick="register()">Criar conta</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ APP SCREEN ══════════════════ -->
+<div id="app-screen" class="hidden">
+  <header>
+    <div class="header-left">
+      <div class="header-logo">
+        <div class="logo-icon" style="width:28px;height:28px;">
+          <svg viewBox="0 0 24 24" style="width:14px;height:14px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        </div>
+        NoteVault
+      </div>
+      <span class="token-pill" id="token-pill">JWT ativo</span>
+    </div>
+    <div class="header-right">
+      <div class="user-chip">
+        <div class="avatar" id="user-avatar">?</div>
+        <span id="user-name-display">—</span>
+      </div>
+      <button class="btn btn-ghost" onclick="logout()" style="padding:0.5rem 0.9rem;font-size:0.82rem;">Sair</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- Nova nota -->
+    <div class="new-note-card">
+      <h3>Nova nota</h3>
+      <div class="note-form-row">
+        <div class="field">
+          <label>Título</label>
+          <input type="text" id="note-title" placeholder="Título da nota..." />
+        </div>
+        <div class="field">
+          <label>Conteúdo</label>
+          <input type="text" id="note-content" placeholder="Escreva algo..." />
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="createNote()">+ Adicionar nota</button>
+    </div>
+
+    <!-- Lista de notas -->
+    <div class="main-header">
+      <div>
+        <span style="font-weight:500;">Minhas notas</span>
+        <span class="count-badge" id="notes-count">0</span>
+      </div>
+    </div>
+
+    <div class="notes-grid" id="notes-grid"></div>
+
+    <!-- Token info (educacional) -->
+    <div class="jwt-info" id="jwt-info-box">
+      <span class="jwt-label">Token JWT armazenado (localStorage)</span>
+      <span class="jwt-token-display" id="jwt-display">—</span>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const API = 'http://localhost:3000/api';
+  let currentToken = localStorage.getItem('jwt_token') || null;
+
+  // ─── Ao carregar a página ───────────────────────────────────────────────
+  window.addEventListener('DOMContentLoaded', () => {
+    if (currentToken) {
+      fetchMe();
+    }
+  });
+
+  // ─── Tabs ───────────────────────────────────────────────────────────────
+  function switchTab(tab) {
+    document.getElementById('form-login').classList.toggle('hidden', tab !== 'login');
+    document.getElementById('form-register').classList.toggle('hidden', tab !== 'register');
+    document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+    document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+  }
+
+  // ─── Toast ──────────────────────────────────────────────────────────────
+  function showToast(msg, type = 'success') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = `toast show ${type}`;
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // ─── Auth ───────────────────────────────────────────────────────────────
+  async function register() {
+    const name     = document.getElementById('reg-name').value;
+    const email    = document.getElementById('reg-email').value;
+    const password = document.getElementById('reg-password').value;
+
+    const res = await fetch(`${API}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password })
+    });
+    const data = await res.json();
+
+    if (!res.ok) return showToast(data.error, 'error');
+
+    saveToken(data.token);
+    enterApp(data.user);
+    showToast('Conta criada! Bem-vindo(a)! 🎉');
+  }
+
+  async function login() {
+    const email    = document.getElementById('login-email').value;
+    const password = document.getElementById('login-password').value;
+
+    const res = await fetch(`${API}/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+
+    if (!res.ok) return showToast(data.error, 'error');
+
+    saveToken(data.token);
+    enterApp(data.user);
+    showToast('Login realizado!');
+  }
+
+  async function fetchMe() {
+    const res = await fetch(`${API}/me`, { headers: authHeader() });
+    if (!res.ok) { logout(); return; }
+    const user = await res.json();
+    enterApp(user);
+  }
+
+  function saveToken(token) {
+    currentToken = token;
+    localStorage.setItem('jwt_token', token);
+  }
+
+  function authHeader() {
+    return { 'Authorization': `Bearer ${currentToken}`, 'Content-Type': 'application/json' };
+  }
+
+  function enterApp(user) {
+    document.getElementById('auth-screen').classList.add('hidden');
+    document.getElementById('app-screen').classList.remove('hidden');
+    document.getElementById('user-name-display').textContent = user.name;
+    document.getElementById('user-avatar').textContent = user.name.charAt(0).toUpperCase();
+    document.getElementById('jwt-display').textContent = currentToken;
+    loadNotes();
+  }
+
+  function logout() {
+    currentToken = null;
+    localStorage.removeItem('jwt_token');
+    document.getElementById('app-screen').classList.add('hidden');
+    document.getElementById('auth-screen').classList.remove('hidden');
+  }
+
+  // ─── Notes ──────────────────────────────────────────────────────────────
+  async function loadNotes() {
+    const res = await fetch(`${API}/notes`, { headers: authHeader() });
+    const notes = await res.json();
+    renderNotes(notes);
+  }
+
+  function renderNotes(notes) {
+    const grid = document.getElementById('notes-grid');
+    document.getElementById('notes-count').textContent = notes.length;
+
+    if (notes.length === 0) {
+      grid.innerHTML = `
+        <div class="empty-state" style="grid-column:1/-1;">
+          <div class="empty-icon">📋</div>
+          <p>Nenhuma nota ainda. Crie sua primeira!</p>
+        </div>`;
+      return;
+    }
+
+    grid.innerHTML = notes.map(n => `
+      <div class="note-card" id="note-${n.id}">
+        <div class="note-card-title">${escHtml(n.title)}</div>
+        <div class="note-card-content">${escHtml(n.content) || '<span style="opacity:.4">Sem conteúdo</span>'}</div>
+        <div class="note-card-footer">
+          <span class="note-date">${formatDate(n.createdAt)}</span>
+          <button class="btn btn-danger" onclick="deleteNote(${n.id})">✕ Excluir</button>
+        </div>
+      </div>`).join('');
+  }
+
+  async function createNote() {
+    const title   = document.getElementById('note-title').value.trim();
+    const content = document.getElementById('note-content').value.trim();
+    if (!title) return showToast('Título é obrigatório.', 'error');
+
+    const res = await fetch(`${API}/notes`, {
+      method: 'POST',
+      headers: authHeader(),
+      body: JSON.stringify({ title, content })
+    });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.error, 'error');
+
+    document.getElementById('note-title').value = '';
+    document.getElementById('note-content').value = '';
+    showToast('Nota criada!');
+    loadNotes();
+  }
+
+  async function deleteNote(id) {
+    const res = await fetch(`${API}/notes/${id}`, {
+      method: 'DELETE',
+      headers: authHeader()
+    });
+    if (!res.ok) return showToast('Erro ao excluir.', 'error');
+    showToast('Nota removida.');
+    loadNotes();
+  }
+
+  // ─── Helpers ─────────────────────────────────────────────────────────────
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function formatDate(ts) {
+    return new Date(ts).toLocaleDateString('pt-BR', {
+      day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+    });
+  }
+</script>
+</body>
+</html>
